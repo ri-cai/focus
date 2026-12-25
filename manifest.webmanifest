@@ -1,11 +1,11 @@
 {
   "name": "Focus",
   "short_name": "Focus",
-  "description": "Focus timer that builds forests, cities, cars and space stations from your focused time.",
+  "description": "Focus timer that builds 3D forests, cities, cars and space stations from your focused time.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F3F2EE",
+  "background_color": "#0E1220",
   "theme_color": "#2F6B4F",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
