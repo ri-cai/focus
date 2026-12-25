@@ -11,4 +11,4 @@ A focus timer that turns focused time into 3D worlds you build: a **forest**, a 
 - Stats (daily goal, streaks, the last 7 days, time by label), a collection you can view in 3D, brown noise, a chime, breaks, and backup and restore.
 - Everything is stored on this device and works offline (including the 3D). Use **Settings › Save a backup** now and then.
 
-Credits: 3D with [three.js](https://threejs.org) 0.170.0 (MIT licence, see `LICENSE-three.txt`).
+Credits: 3D with [three.js](https://threejs.org) 0.170.0 and its add-ons (MIT licence, see `LICENSE-three.txt`), bundled into `world.js`. You can delete the old `world3d.js`, `three.module.min.js` and `OrbitControls.js` files.

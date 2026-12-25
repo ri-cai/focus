@@ -1,5 +1,5 @@
 
-import { createStage } from './world3d.js';
+import { createStage } from './world.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'focus-v1';
