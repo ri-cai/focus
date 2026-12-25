@@ -1,5 +1,5 @@
 /* Keeps Focus working offline, 3D included. Each app on ri-cai.github.io tidies only its own old copies. */
-const CACHE = 'focus-v3';
+const CACHE = 'focus-v4';
 const OWN = /^focus-/;
 const SHELL = ['./', './index.html', './app.js', './art.js', './world.js', './manifest.webmanifest', './apple-touch-icon.png', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
