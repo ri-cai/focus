@@ -1,13 +1,23 @@
 
-import { createStage } from './world.js';
+import { createStage, SHIP_PARTS, SHIP_NAMES } from './world.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'focus-v1';
 const WORLDS = [['forest', 'Forest'], ['city', 'City'], ['car', 'Garage'], ['space', 'Space']];
 const PART_MIN = { car: 25, space: 30 };   // focus minutes per car part or station module
 const LEVELS = [0, 300, 900, 1800, 3600];   // total minutes for each unlock level
-const fresh = () => ({ v: 1, sessions: [], forest: { items: [], seed: 1 }, city: { items: [], seed: 1 }, car: { model: 0, points: 0, colour: 0 }, space: { model: 0, points: 0 },
-  done: { forests: [], cities: [], cars: [], stations: [] }, active: null, settings: { world: 'forest', minutes: 25, goal: 120, strict: false, noise: false, chime: true, awake: false } });
+// The shop. Focus earns coins (1 a minute, more with city buildings); coins buy things for each world.
+const SHOP = {
+  forest: [['rocks', 'Rocks', 8], ['sapling', 'Sapling', 10], ['flowers', 'Flower bed', 15], ['mushrooms', 'Mushroom ring', 20], ['bush', 'Bush', 25], ['birch', 'Birch', 45], ['oak', 'Oak', 55], ['pine', 'Pine', 60], ['blossom', 'Blossom tree', 90], ['maple', 'Maple', 110], ['willow', 'Willow', 150], ['pond', 'Pond', 200], ['redwood', 'Giant redwood', 250]],
+  city: [['house', 'Corner shop', 60, 2], ['block', 'Office block', 180, 5], ['tower', 'Office tower', 400, 10], ['sky', 'Skyscraper', 900, 18], ['landmark', 'Landmark HQ', 2000, 35]],
+};
+const BONUS = Object.fromEntries(SHOP.city.map(([k, , , b]) => [k, b]));
+const cityBonus = () => Math.min(300, [...S.city.items, ...S.done.cities.flatMap(c => c.items)].reduce((t, it) => t + (BONUS[it.kind] || 0), 0));   // % extra coins, from every building you own
+const coinsFor = m => Math.round(m * (1 + cityBonus() / 100));
+const partPrice = (base, model) => Math.round(base * (1 + 0.15 * model));
+const CAR_PART = () => partPrice(25, S.car.model), SHIP_PART = () => partPrice(30, S.ship.model), PAINT = 30;
+const fresh = () => ({ v: 1, sessions: [], forest: { items: [], seed: 1 }, city: { items: [], seed: 1 }, car: { model: 0, points: 0, colour: 0 }, space: { model: 0, points: 0 }, coins: 50, earned: 0, ship: { model: 0, built: 0 },
+  done: { forests: [], cities: [], cars: [], stations: [], ships: [] }, active: null, settings: { world: 'forest', minutes: 25, goal: 120, strict: false, noise: false, chime: true, awake: false } });
 let S = (() => { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d && d.v === 1) { const f = fresh(); return { ...f, ...d, settings: { ...f.settings, ...d.settings }, done: { ...f.done, ...d.done } }; } } catch (e) { /* start fresh */ } return fresh(); })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Couldn’t save on this device'); } };
 let toastTimer = 0;
@@ -27,6 +37,7 @@ const autumn = () => [8, 9, 10].includes(new Date().getMonth());
 const hour = () => new Date().getHours();
 /* ---------- what a session builds ---------- */
 function preview(world, minutes) {
+  return `${coinsFor(minutes)} coins`;
   const lv = level();
   if (world === 'forest') { const k = ART.treeKind(minutes, lv, 1); return `${minutes >= 90 && lv >= 3 ? 'a big tree' : ({ sapling: 'a sapling', bush: 'a bush', oak: 'an oak', pine: 'a pine', birch: 'a birch', blossom: 'a blossom tree' })[k]}`; }
   if (world === 'city') { const k = ART.buildingKind(minutes, lv, S.city.items.length, 1); return ({ house: 'a house', block: 'an apartment block', tower: 'an office tower', sky: 'a skyscraper', landmark: 'a landmark' })[k]; }
@@ -42,41 +53,18 @@ function sceneHtml(world, opts = {}) {
   const st = S.space, built = Math.floor(st.points / PART_MIN.space); return ART.station(st.model, built, { progress: opts.progress != null ? opts.progress : (st.points % PART_MIN.space) / PART_MIN.space });
 }
 function caption(world) {
+  if (world === 'space') return `${SHIP_NAMES[S.ship.model % SHIP_NAMES.length]} · ${S.ship.built} of ${SHIP_PARTS.length} parts · next: ${SHIP_PARTS[S.ship.built] || 'done'}`;
   if (world === 'forest') return `Forest ${S.done.forests.length + 1} · ${S.forest.items.length} of ${ART.FOREST_SLOTS} trees`;
   if (world === 'city') return `City ${S.done.cities.length + 1} · ${S.city.items.length} of ${ART.CITY_SLOTS} buildings`;
-  if (world === 'car') { const c = S.car, cm = ART.CARS[c.model % ART.CARS.length], built = Math.floor(c.points / PART_MIN.car), left = PART_MIN.car - c.points % PART_MIN.car; return `${cm.name} · ${built} of ${cm.parts} parts · next: ${ART.CAR_PARTS[built] || 'done'} (${left} min to go)`; }
+  if (world === 'car') { const c = S.car, cm = ART.CARS[c.model % ART.CARS.length], built = Math.floor(c.points / PART_MIN.car); return `${cm.name} · ${built} of ${cm.parts} parts · next: ${ART.CAR_PARTS[built] || 'done'} (in the shop)`; }
   const st = S.space, sm = ART.STATIONS[st.model % ART.STATIONS.length], built = Math.floor(st.points / PART_MIN.space), left = PART_MIN.space - st.points % PART_MIN.space;
   return `${sm.name} · ${built} of ${sm.parts} modules · next: ${ART.STATION_PARTS[built] || 'done'} (${left} min to go)`;
 }
-// Add a finished (or failed) session to its world; returns what to say about it.
+// A finished session earns coins (a stopped one earns nothing); returns what to say about it.
 function reward(sess) {
-  const w = sess.world, seed = (sess.start % 100000) + 1, lv = level();
-  if (w === 'forest') {
-    const kind = sess.ok ? ART.treeKind(sess.minutes, lv, seed) : 'dead';
-    S.forest.items.push({ kind, seed, minutes: sess.minutes });
-    let msg = sess.ok ? `You grew ${({ sapling: 'a sapling', bush: 'a bush', oak: 'an oak', pine: 'a pine', birch: 'a birch', blossom: 'a blossom tree' })[kind]}` : 'Your tree withered';
-    if (S.forest.items.length >= ART.FOREST_SLOTS) { S.done.forests.push({ items: S.forest.items, at: Date.now() }); S.forest = { items: [], seed: S.forest.seed + 1 }; msg += '. Forest complete! A new one starts next time.'; }
-    return msg;
-  }
-  if (w === 'city') {
-    const kind = sess.ok ? ART.buildingKind(sess.minutes, lv, S.city.items.length, seed) : 'lot';
-    const lm = S.city.items.filter(x => x.kind === 'landmark').length;
-    S.city.items.push({ kind, seed, minutes: sess.minutes, lm });
-    let msg = sess.ok ? `${({ house: 'A house', block: 'An apartment block', tower: 'An office tower', sky: 'A skyscraper', landmark: 'A landmark' })[kind]} went up` : 'Building stopped: an empty lot';
-    if (S.city.items.length >= ART.CITY_SLOTS) { S.done.cities.push({ items: S.city.items, at: Date.now() }); S.city = { items: [], seed: S.city.seed + 1 }; msg += '. City complete!'; }
-    return msg;
-  }
-  if (!sess.ok) return w === 'car' ? 'No progress on the car this time' : 'No progress on the station this time';
-  const box = w === 'car' ? S.car : S.space, per = PART_MIN[w], list = w === 'car' ? ART.CARS : ART.STATIONS, names = w === 'car' ? ART.CAR_PARTS : ART.STATION_PARTS;
-  const before = Math.floor(box.points / per); box.points += sess.minutes;
-  const model = list[box.model % list.length], after = Math.min(model.parts, Math.floor(box.points / per));
-  const gained = names.slice(before, after);
-  let msg = gained.length ? `Added: ${gained.join(', ')}` : `${Math.round((box.points % per) / per * 100)}% of the ${names[before] ? names[before].toLowerCase() : 'next part'}`;
-  if (box.points >= model.parts * per) {
-    if (w === 'car') { S.done.cars.push({ model: box.model, colour: box.colour, at: Date.now() }); msg = `Your ${model.name.toLowerCase()} is finished! It’s parked in your garage.`; S.car = { model: box.model + 1, points: box.points - model.parts * per, colour: Math.floor(Math.random() * Math.min(ART.PAINTS.length, 4 + 2 * lv)) }; }
-    else { S.done.stations.push({ model: box.model, at: Date.now() }); msg = `Your ${model.name.toLowerCase()} is complete!`; S.space = { model: box.model + 1, points: box.points - model.parts * per }; }
-  }
-  return msg;
+  if (!sess.ok) return 'No coins this time: finish a session to earn them';
+  const gain = coinsFor(sess.minutes); S.coins += gain; S.earned = (S.earned || 0) + gain;
+  return `You earned ${gain} coins${cityBonus() ? ` (including your city’s +${cityBonus()}%)` : ''}`;
 }
 /* ---------- sound: brown noise while focusing, and a chime at the end ---------- */
 const AUDIO = (() => {
@@ -116,12 +104,12 @@ function stageArgs(world, extra = {}) {
     items: world === 'forest' ? S.forest.items : world === 'city' ? S.city.items : [],
     opts: { hour: hour(), autumn: autumn(), keepCamera: !!extra.keepCamera, pop: extra.pop, growing: extra.growing || null,
       garage: { model: S.car.model, built: Math.floor((world === 'car' ? pts : S.car.points) / PART_MIN.car), colour: paintOf(), progress: world === 'car' ? (pts % per) / per : 0 },
-      space: { model: S.space.model, built: Math.floor((world === 'space' ? pts : S.space.points) / PART_MIN.space), progress: world === 'space' ? (pts % per) / per : 0 } },
+      space: { ship: true, model: S.ship.model, built: S.ship.built } },
   };
 }
 // Show a world in 3D (or the flat drawing if this device has no 3D); only rebuilds when something changed.
 function showWorld(world, extra = {}, key = '') {
-  const k = key || `${world}|${hour()}|${S.forest.items.length}|${S.city.items.length}|${S.car.model}:${S.car.points}|${S.space.model}:${S.space.points}|${extra.pop ?? ''}`;
+  const k = key || `${world}|${hour()}|${S.forest.items.length}|${S.city.items.length}|${S.car.model}:${S.car.points}|${S.space.model}:${S.space.points}|${S.ship.model}:${S.ship.built}|${S.car.colour}|${extra.pop ?? ''}`;
   if (k === stageKey && !extra.force) return;
   stageKey = k;
   if (stage) { const a = stageArgs(world, extra); stage.show(world, a.items, a.opts); }
@@ -145,22 +133,10 @@ function startSession() {
 function loop() { clearInterval(tick); tick = setInterval(() => { if (!S.active) { clearInterval(tick); return; } if (Date.now() >= S.active.end) finish(true); else { paintFocus(); growFrame(false); } }, 250); }
 // keep the 3D piece growing with the timer: trees and buildings smoothly, car parts and modules in small steps
 let lastGrow = -1;
-function growFrame(first) {
+function growFrame(first) {   // while you focus, your world turns gently and the coins add up
   const a = S.active; if (!a) return;
-  const p = Math.min(1, (Date.now() - a.start) / (a.end - a.start)), lv = level();
-  if (a.world === 'forest' || a.world === 'city') {
-    if (first || stageKey.indexOf('grow|') !== 0) {
-      const growing = a.world === 'forest' ? { kind: ART.treeKind(a.minutes, lv, a.seed), seed: a.seed, p } : { kind: ART.buildingKind(a.minutes, lv, S.city.items.length, a.seed), seed: a.seed, minutes: a.minutes, p, lm: S.city.items.filter(x => x.kind === 'landmark').length };
-      showWorld(a.world, { growing }, 'grow|' + a.world + '|' + a.start);
-      if (stage) stage.spin(false);
-    }
-    if (stage && (first || Math.abs(p - lastGrow) >= 0.004)) { lastGrow = p; stage.setGrow(p); }
-    return;
-  }
-  const per = PART_MIN[a.world], box = a.world === 'car' ? S.car : S.space, pts = box.points + a.minutes * p, built = Math.floor(pts / per);
-  const key = 'grow|' + a.world + '|' + a.start + '|' + built;
-  if (first || stageKey !== key) { showWorld(a.world, { addMinutes: a.minutes * p, keepCamera: !first }, key); if (stage) stage.spin(false); lastGrow = p; return; }
-  if (stage && Math.abs(p - lastGrow) >= 0.02) { lastGrow = p; stage.setGrow((pts % per) / per); }
+  if (first || stageKey.indexOf('focus|') !== 0) { showWorld(a.world, {}, 'focus|' + a.world + '|' + a.start); if (stage) stage.spin(true); }
+  const el = document.getElementById('f-coins'); if (el) el.textContent = Math.floor(coinsFor(a.minutes) * Math.min(1, (Date.now() - a.start) / (a.end - a.start)));
 }
 function finish(ok, why) {
   const a = S.active; if (!a) return;
@@ -171,8 +147,7 @@ function finish(ok, why) {
   const msg = reward({ ...sess, minutes: ok ? a.minutes : minutes });
   S.sessions.push(sess); save();
   if (ok && S.settings.chime) AUDIO.chime();
-  const pop = sess.world === 'forest' ? S.forest.items.length - 1 : sess.world === 'city' ? S.city.items.length - 1 : null;
-  view.result = { ok, msg, world: sess.world, minutes: sess.minutes, why, pop: pop >= 0 ? pop : null };
+  view.result = { ok, msg, world: sess.world, minutes: sess.minutes, why, pop: null };
   stageKey = ''; render();
 }
 function giveUp() { finish(false, 'You stopped early'); }
@@ -220,16 +195,44 @@ function homeHtml() {
         <span><b>${fmtMin(t)}</b> of ${fmtMin(goal)} today</span>${sk ? `<span class="streak">${ICON.flame}${sk} day${sk === 1 ? '' : 's'}</span>` : ''}</div>
       <div class="seg mins" role="group" aria-label="Minutes">${[15, 25, 45, 60, 90].map(m => `<button data-act="mins" data-v="${m}" aria-pressed="${st.minutes === m}">${m}</button>`).join('')}<button data-act="custom" aria-pressed="${![15, 25, 45, 60, 90].includes(st.minutes)}">${![15, 25, 45, 60, 90].includes(st.minutes) ? st.minutes : 'Other'}</button></div>
       ${view.custom ? `<div class="custom"><input type="range" id="custom" min="5" max="180" step="5" value="${st.minutes}" aria-label="Minutes"><output id="custom-out">${st.minutes} min</output></div>` : ''}
-      <p class="will">${st.minutes} minutes builds <b>${esc(preview(w, st.minutes))}</b></p>
+      <p class="will">${st.minutes} minutes earns <b class="coin">${coinsFor(st.minutes)} coins</b>${cityBonus() ? ` <small>(city +${cityBonus()}%)</small>` : ''}</p>
       <div class="tags">${['', ...tags].map(tg => `<button class="tag" data-act="tag" data-v="${esc(tg)}" aria-pressed="${(st.tag || '') === tg}">${tg ? esc(tg) : 'No label'}</button>`).join('')}<button class="tag" data-act="newtag">+ Label</button></div>
-      <button class="btn primary big" data-act="start">Start focusing</button>
+      <div class="startrow"><button class="btn shopbtn" data-act="shop"><span class="coinicon"></span>${S.coins.toLocaleString('en-GB')}<small>Shop</small></button><button class="btn primary big" data-act="start">Start focusing</button></div>
     </section>`;
+}
+function shopHtml() {
+  const w = S.settings.world, buyBtn = (act, v, price, label = 'Buy') => `<button class="btn ${S.coins >= price ? 'primary' : ''}" data-act="${act}" data-v="${v}" ${S.coins >= price ? '' : 'disabled'}>${label} · ${price}</button>`;
+  let rows = '';
+  if (w === 'forest' || w === 'city') rows = SHOP[w].map(([k, name, price, bonus]) => `<div class="shoprow"><span><b>${name}</b>${bonus ? `<small>+${bonus}% coins on every session</small>` : ''}</span>${buyBtn('buy', k, price)}</div>`).join('');
+  else if (w === 'car') { const cm = ART.CARS[S.car.model % ART.CARS.length], built = Math.floor(S.car.points / PART_MIN.car); rows = `<div class="shoprow"><span><b>Next part: ${esc(ART.CAR_PARTS[built] || 'done')}</b><small>${cm.name} · ${built} of ${cm.parts} parts</small></span>${buyBtn('buypart', 'car', CAR_PART())}</div><div class="shoprow"><span><b>New paint</b><small>Next colour for your car</small></span>${buyBtn('paint', 'car', PAINT, 'Paint')}</div>`; }
+  else rows = `<div class="shoprow"><span><b>Next part: ${esc(SHIP_PARTS[S.ship.built] || 'done')}</b><small>${SHIP_NAMES[S.ship.model % SHIP_NAMES.length]} · ${S.ship.built} of ${SHIP_PARTS.length} parts</small></span>${buyBtn('buypart', 'space', SHIP_PART())}</div>`;
+  const note = w === 'city' ? `<p class="muted">Your buildings add <b>+${cityBonus()}%</b> to every session’s coins (up to +300%).</p>` : w === 'forest' ? `<p class="muted">${S.forest.items.length} of ${ART.FOREST_SLOTS} spaces used; a full island is saved to your collection and a new one starts.</p>` : `<p class="muted">Finish all the parts and it goes into your collection; the next model starts.</p>`;
+  return `${topBar('Shop')}<div class="flat" id="flat" aria-hidden="true"></div><section class="sheet glass shop" aria-label="Shop"><div class="shophead"><b>${esc(WORLDS.find(x => x[0] === w)[1])} shop</b><span class="coin"><span class="coinicon"></span>${S.coins.toLocaleString('en-GB')}</span></div>${note}<div class="shoplist">${rows}</div><button class="btn" data-act="shopclose">Done</button></section>`;
+}
+// buying something adds it to your world straight away
+function buy(act, v) {
+  const w = S.settings.world, seed = (Date.now() % 100000) + 1; let msg = '', pop = null;
+  if (act === 'buy' && (w === 'forest' || w === 'city')) {
+    const it = SHOP[w].find(x => x[0] === v); if (!it || S.coins < it[2]) return; S.coins -= it[2];
+    if (w === 'forest') { S.forest.items.push({ kind: v, seed, minutes: 25, bought: true }); pop = S.forest.items.length - 1; msg = `${it[1]} planted`; if (S.forest.items.length >= ART.FOREST_SLOTS) { S.done.forests.push({ items: S.forest.items, at: Date.now() }); S.forest = { items: [], seed: S.forest.seed + 1 }; msg += '. Island complete! It’s in your collection'; pop = null; } }
+    else { S.city.items.push({ kind: v, seed, minutes: 60, lm: S.city.items.filter(x => x.kind === 'landmark').length, bought: true }); pop = S.city.items.length - 1; msg = `${it[1]} built: +${it[3]}% coins`; if (S.city.items.length >= ART.CITY_SLOTS) { S.done.cities.push({ items: S.city.items, at: Date.now() }); S.city = { items: [], seed: S.city.seed + 1 }; msg += '. City complete!'; pop = null; } }
+  } else if (act === 'buypart' && w === 'car') {
+    const price = CAR_PART(); if (S.coins < price) return; S.coins -= price;
+    const cm = ART.CARS[S.car.model % ART.CARS.length], built = Math.floor(S.car.points / PART_MIN.car); msg = `Added: ${ART.CAR_PARTS[built]}`;
+    S.car.points = (built + 1) * PART_MIN.car;
+    if (built + 1 >= cm.parts) { S.done.cars.push({ model: S.car.model, colour: S.car.colour, at: Date.now() }); msg = `Your ${cm.name.toLowerCase()} is finished! It’s in your collection`; S.car = { model: S.car.model + 1, points: 0, colour: S.car.colour }; }
+  } else if (act === 'paint' && w === 'car') { if (S.coins < PAINT) return; S.coins -= PAINT; S.car.colour = (S.car.colour + 1) % ART.PAINTS.length; msg = 'New paint'; }
+  else if (act === 'buypart' && w === 'space') {
+    const price = SHIP_PART(); if (S.coins < price) return; S.coins -= price; msg = `Added: ${SHIP_PARTS[S.ship.built]}`; S.ship.built++;
+    if (S.ship.built >= SHIP_PARTS.length) { S.done.ships.push({ model: S.ship.model, at: Date.now() }); msg = `Your ${SHIP_NAMES[S.ship.model % SHIP_NAMES.length].toLowerCase()} is complete! It’s in your collection`; S.ship = { model: S.ship.model + 1, built: 0 }; }
+  } else return;
+  save(); toast(msg); stageKey = ''; showWorld(w, pop != null ? { pop, keepCamera: true } : { keepCamera: true }); render();
 }
 function focusHtml() {
   const a = S.active;
   return `<header class="topbar center"><div class="pill glass"><span>${esc(WORLDS.find(x => x[0] === a.world)[1])}${a.tag ? ' · ' + esc(a.tag) : ''}</span>${a.strict ? '<span class="chip">Strict</span>' : ''}</div></header><div class="flat" id="flat" aria-hidden="true"></div>
     <section class="sheet glass focus-sheet" aria-label="Focusing">
-      <div class="f-row"><b class="f-time" id="f-time" role="timer"></b><span class="will">Building <b>${esc(preview(a.world, a.minutes))}</b></span></div>
+      <div class="f-row"><b class="f-time" id="f-time" role="timer"></b><span class="will">Earning <b class="coin"><i id="f-coins">0</i> of ${coinsFor(a.minutes)}</b> coins</span></div>
       <div class="f-bar"><i id="f-bar"></i></div>
       <div class="f-btns"><button class="btn" data-act="noise" aria-pressed="${AUDIO.playing()}">${AUDIO.playing() ? 'Sound on' : 'Sound off'}</button><button class="btn danger" data-act="giveup">${view.holding > Date.now() ? 'Tap again to give up' : 'Give up'}</button></div>
     </section>`;
@@ -265,7 +268,7 @@ function collectionHtml() {
   const D = S.done, sec = (title, list) => `<section class="group"><h2>${title}</h2>${list}</section>`;
   const t = (kind, k, svg, name) => `<button class="thumb" data-act="view" data-kind="${kind}" data-k="${k}">${svg}<span>${esc(name)}</span></button>`;
   const cars = D.cars.map((c, k) => t('car', k, ART.car(c.model, 99, { colour: ART.PAINTS[c.colour % ART.PAINTS.length] }), ART.CARS[c.model % ART.CARS.length].name)).join('');
-  const stations = D.stations.map((s, k) => t('space', k, ART.station(s.model, 99), ART.STATIONS[s.model % ART.STATIONS.length].name)).join('');
+  const stations = D.stations.map((s, k) => t('space', k, ART.station(s.model, 99), ART.STATIONS[s.model % ART.STATIONS.length].name)).join('') + (D.ships || []).map((sh, k) => t('ship', k, '<svg viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" fill="#0b1020"/><path d="M20 40 L78 34 Q100 40 78 46 Z" fill="#E8EDF2"/><path d="M50 36 L38 18 L46 18 L62 36Z M50 44 L38 62 L46 62 L62 44Z" fill="#2F6FB3"/><path d="M20 37 L8 40 L20 43Z" fill="#7FD4FF"/></svg>', SHIP_NAMES[sh.model % SHIP_NAMES.length])).join('');
   return `${topBar('Collection', '#')}<div class="page glass"><p class="muted">Tap anything to see it in 3D.</p>
     ${sec('Forests', `<div class="thumbs">${D.forests.map((f, k) => t('forest', k, ART.forest(f.items, { hour: 12 }), `Forest ${k + 1}`)).join('')}${t('forest', -1, ART.forest(S.forest.items, { hour: 12 }), `Growing: ${S.forest.items.length} trees`)}</div>`)}
     ${sec('Cities', `<div class="thumbs">${D.cities.map((c, k) => t('city', k, ART.city(c.items, { hour: 21 }), `City ${k + 1}`)).join('')}${t('city', -1, ART.city(S.city.items, { hour: 12 }), `Building: ${S.city.items.length}`)}</div>`)}
@@ -286,6 +289,7 @@ function render() {
   document.body.dataset.mode = S.active ? 'focus' : view.viewing ? 'view' : r !== 'home' && !view.result && !view.brk ? 'page' : 'home';
   if (S.active) ui.innerHTML = focusHtml();
   else if (view.viewing) ui.innerHTML = viewerHtml();
+  else if (view.shop) ui.innerHTML = shopHtml();
   else if (view.brk) ui.innerHTML = breakHtml();
   else if (view.result) ui.innerHTML = resultHtml();
   else ui.innerHTML = r === 'stats' ? statsHtml() : r === 'collection' ? collectionHtml() : r === 'settings' ? settingsHtml() : homeHtml();
@@ -313,11 +317,15 @@ $('#ui').addEventListener('click', e => {
     if (kind === 'forest') { items = k < 0 ? S.forest.items : D.forests[k].items; name = k < 0 ? 'Your forest' : `Forest ${k + 1}`; }
     else if (kind === 'city') { items = k < 0 ? S.city.items : D.cities[k].items; name = k < 0 ? 'Your city' : `City ${k + 1}`; opts.hour = 21; }
     else if (kind === 'car') { const c = D.cars[k]; opts.garage = { model: c.model, built: 99, colour: ART.PAINTS[c.colour % ART.PAINTS.length], progress: 0 }; name = ART.CARS[c.model % ART.CARS.length].name; }
+    else if (kind === 'ship') { const sh = D.ships[k]; opts.space = { ship: true, model: sh.model, built: 99 }; name = SHIP_NAMES[sh.model % SHIP_NAMES.length]; }
     else { const s = D.stations[k]; opts.space = { model: s.model, built: 99, progress: 0 }; name = ART.STATIONS[s.model % ART.STATIONS.length].name; }
     view.viewing = { kind, name }; stageKey = 'view|' + kind + '|' + k;
-    if (stage) { stage.show(kind, items, opts); stage.spin(true); }
+    if (stage) { stage.show(kind === 'ship' ? 'space' : kind, items, opts); stage.spin(true); }
     render();
   }
+  else if (act === 'shop') { view.shop = true; render(); }
+  else if (act === 'shopclose') { view.shop = false; render(); }
+  else if (act === 'buy' || act === 'buypart' || act === 'paint') buy(act, b.dataset.v);
   else if (act === 'endview') { view.viewing = null; stageKey = ''; render(); }
   else if (act === 'goal') { st.goal = +b.dataset.v; save(); render(); }
   else if (act === 'export') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' })); a.download = `focus-backup-${dayKey(Date.now())}.json`; document.body.appendChild(a); a.click(); a.remove(); toast('Backup saved'); }

@@ -12,3 +12,19 @@ A focus timer that turns focused time into 3D worlds you build: a **forest**, a 
 - Everything is stored on this device and works offline (including the 3D). Use **Settings › Save a backup** now and then.
 
 Credits: 3D with [three.js](https://threejs.org) 0.170.0 and its add-ons (MIT licence, see `LICENSE-three.txt`), bundled into `world.js`. You can delete the old `world3d.js`, `three.module.min.js` and `OrbitControls.js` files.
+
+## Coins and the shop
+
+Every finished session earns coins: 1 a minute, plus your city bonus (a stopped session earns nothing). Tap the coin
+button next to **Start focusing** to open the shop for the world you’ve picked:
+
+- **Forest**: rocks, saplings, flower beds, mushroom rings, bushes, birch, oak, pine, blossom, maple, willow, a pond and
+  giant redwoods. A full island (32 spaces) goes into your collection and a new one starts.
+- **City**: a corner shop, office block, office tower, skyscraper and landmark HQ. Each building adds a percentage to
+  every session’s coins (+2% to +35%, up to +300% in total), so the city is how your income grows.
+- **Garage**: buy your car part by part, and new paint. Finished cars go into your collection.
+- **Space**: build a spaceship part by part (frame, hull, cockpit, wings, engines, tail fins, thrusters, solar panels,
+  antenna, lights). Finished ships go into your collection and a bigger model starts.
+
+The worlds also look better: water round the forest island, grass, distant clouds, a garage with walls, shelves and
+lights, and a nebula behind the stars. Everything you’d already built stays, and you start with 50 coins.
