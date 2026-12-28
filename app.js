@@ -1,5 +1,5 @@
 
-const { SHIP_PARTS, SHIP_NAMES } = CARTOON;   // the worlds are cartoon drawings now (cartoon.js)
+import { createStage, SHIP_PARTS, SHIP_NAMES } from './world.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'focus-v1';
@@ -46,13 +46,11 @@ function preview(world, minutes) {
   const n = Math.round(parts * 10) / 10;
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
-const portrait = () => innerWidth / innerHeight < 0.8;   // tall phone screens: the picture frames itself above the menu
 function sceneHtml(world, opts = {}) {
-  opts = { portrait: portrait(), ...opts };
-  if (world === 'forest') return CARTOON.forest(S.forest.items, { hour: hour(), autumn: autumn(), ...opts });
-  if (world === 'city') return CARTOON.city(S.city.items, { hour: hour(), ...opts });
-  if (world === 'car') return CARTOON.garage(S.car.model, Math.floor(S.car.points / PART_MIN.car), { colour: paintOf(), ...opts });
-  return CARTOON.space(S.ship.model, S.ship.built, opts);
+  if (world === 'forest') return ART.forest(S.forest.items, { hour: hour(), autumn: autumn(), ...opts });
+  if (world === 'city') return ART.city(S.city.items, { hour: hour(), ...opts });
+  if (world === 'car') { const c = S.car, cm = ART.CARS[c.model % ART.CARS.length], built = Math.floor(c.points / PART_MIN.car); return ART.car(c.model, built, { colour: ART.PAINTS[c.colour % ART.PAINTS.length], progress: opts.progress != null ? opts.progress : (c.points % PART_MIN.car) / PART_MIN.car }); }
+  const st = S.space, built = Math.floor(st.points / PART_MIN.space); return ART.station(st.model, built, { progress: opts.progress != null ? opts.progress : (st.points % PART_MIN.space) / PART_MIN.space });
 }
 function caption(world) {
   if (world === 'space') return `${SHIP_NAMES[S.ship.model % SHIP_NAMES.length]} · ${S.ship.built} of ${SHIP_PARTS.length} parts · next: ${SHIP_PARTS[S.ship.built] || 'done'}`;
@@ -96,7 +94,7 @@ async function holdScreen(on) {
 }
 /* ---------- the 3D stage ---------- */
 let stage = null, stageKey = '';
-stage = null; document.body.classList.add('flat');
+try { stage = createStage($('#world')); } catch (e) { stage = null; document.body.classList.add('flat'); }
 const paintOf = () => ART.PAINTS[S.car.colour % ART.PAINTS.length];
 function stageArgs(world, extra = {}) {
   const per = PART_MIN[world];
@@ -115,7 +113,7 @@ function showWorld(world, extra = {}, key = '') {
   if (k === stageKey && !extra.force) return;
   stageKey = k;
   if (stage) { const a = stageArgs(world, extra); stage.show(world, a.items, a.opts); }
-  else { const f = $('#flat'); if (f) { f.innerHTML = sceneHtml(world); if (extra.pop != null) { const el = f.querySelector(`[data-index="${extra.pop}"] > g`); if (el) el.classList.add('cz-pop'); } } }
+  else { const f = $('#flat'); if (f) f.innerHTML = sceneHtml(world); }
 }
 function syncStage() {
   if (view.viewing) return;
@@ -165,9 +163,15 @@ function paintFocus() {
   const left = Math.max(0, a.end - Date.now()), total = a.end - a.start, p = 1 - left / total;
   const t = $('#f-time'); if (t) t.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
   const bar = $('#f-bar'); if (bar) bar.style.width = (p * 100).toFixed(2) + '%';
-  if (!stage) { const sc = $('#flat'); if (sc && sc.dataset.world !== a.world) { sc.dataset.world = a.world; sc.innerHTML = sceneHtml(a.world); } }   // drawn once; the animations keep it alive
+  if (!stage) { const sc = $('#flat'), step = Math.floor(p * 40); if (sc && +sc.dataset.step !== step) { sc.dataset.step = step; sc.innerHTML = growingScene(a, p); } }
 }
-function growingScene(a) { return sceneHtml(a.world); }   // nothing grows now: you earn coins and buy things
+function growingScene(a, p) {
+  const lv = level();
+  if (a.world === 'forest') return ART.forest(S.forest.items, { hour: hour(), autumn: autumn(), growing: { kind: ART.treeKind(a.minutes, lv, a.seed), seed: a.seed, p } });
+  if (a.world === 'city') return ART.city(S.city.items, { hour: hour(), growing: { kind: ART.buildingKind(a.minutes, lv, S.city.items.length, a.seed), seed: a.seed, minutes: a.minutes, p, lm: 0 } });
+  const per = PART_MIN[a.world], box = a.world === 'car' ? S.car : S.space, pts = box.points + a.minutes * p, built = Math.floor(pts / per);
+  return a.world === 'car' ? ART.car(box.model, built, { colour: ART.PAINTS[box.colour % ART.PAINTS.length], progress: (pts % per) / per }) : ART.station(box.model, built, { progress: (pts % per) / per });
+}
 /* ---------- screens ---------- */
 const route = () => (['#stats', '#collection', '#settings'].includes(location.hash) ? location.hash.slice(1) : 'home');
 const ICON = {
@@ -244,7 +248,7 @@ function breakHtml() {
 }
 function viewerHtml() {
   const v = view.viewing;
-  return `<header class="topbar"><button class="round glass" data-act="endview" aria-label="Back">${ICON.back}</button><div class="pill glass"><b>${esc(v.name)}</b></div></header><div class="flat" id="flat" aria-hidden="true">${v.svg || ''}</div>`;
+  return `<header class="topbar"><button class="round glass" data-act="endview" aria-label="Back">${ICON.back}</button><div class="pill glass"><b>${esc(v.name)}</b></div></header><div class="flat" id="flat" aria-hidden="true"></div>`;
 }
 function statsHtml() {
   const ok = S.sessions.filter(x => x.ok), tot = totalMin(), days = [];
@@ -263,11 +267,11 @@ function statsHtml() {
 function collectionHtml() {
   const D = S.done, sec = (title, list) => `<section class="group"><h2>${title}</h2>${list}</section>`;
   const t = (kind, k, svg, name) => `<button class="thumb" data-act="view" data-kind="${kind}" data-k="${k}">${svg}<span>${esc(name)}</span></button>`;
-  const cars = D.cars.map((c, k) => t('car', k, CARTOON.garage(c.model, 99, { colour: ART.PAINTS[c.colour % ART.PAINTS.length], thumb: true }), ART.CARS[c.model % ART.CARS.length].name)).join('');
+  const cars = D.cars.map((c, k) => t('car', k, ART.car(c.model, 99, { colour: ART.PAINTS[c.colour % ART.PAINTS.length] }), ART.CARS[c.model % ART.CARS.length].name)).join('');
   const stations = D.stations.map((s, k) => t('space', k, ART.station(s.model, 99), ART.STATIONS[s.model % ART.STATIONS.length].name)).join('') + (D.ships || []).map((sh, k) => t('ship', k, '<svg viewBox="0 0 120 80" aria-hidden="true"><rect width="120" height="80" fill="#0b1020"/><path d="M20 40 L78 34 Q100 40 78 46 Z" fill="#E8EDF2"/><path d="M50 36 L38 18 L46 18 L62 36Z M50 44 L38 62 L46 62 L62 44Z" fill="#2F6FB3"/><path d="M20 37 L8 40 L20 43Z" fill="#7FD4FF"/></svg>', SHIP_NAMES[sh.model % SHIP_NAMES.length])).join('');
   return `${topBar('Collection', '#')}<div class="page glass"><p class="muted">Tap anything to see it in 3D.</p>
-    ${sec('Forests', `<div class="thumbs">${D.forests.map((f, k) => t('forest', k, CARTOON.forest(f.items, { hour: 12, thumb: true }), `Forest ${k + 1}`)).join('')}${t('forest', -1, CARTOON.forest(S.forest.items, { hour: 12, thumb: true }), `Growing: ${S.forest.items.length} trees`)}</div>`)}
-    ${sec('Cities', `<div class="thumbs">${D.cities.map((c, k) => t('city', k, CARTOON.city(c.items, { hour: 21, thumb: true }), `City ${k + 1}`)).join('')}${t('city', -1, CARTOON.city(S.city.items, { hour: 12, thumb: true }), `Building: ${S.city.items.length}`)}</div>`)}
+    ${sec('Forests', `<div class="thumbs">${D.forests.map((f, k) => t('forest', k, ART.forest(f.items, { hour: 12 }), `Forest ${k + 1}`)).join('')}${t('forest', -1, ART.forest(S.forest.items, { hour: 12 }), `Growing: ${S.forest.items.length} trees`)}</div>`)}
+    ${sec('Cities', `<div class="thumbs">${D.cities.map((c, k) => t('city', k, ART.city(c.items, { hour: 21 }), `City ${k + 1}`)).join('')}${t('city', -1, ART.city(S.city.items, { hour: 12 }), `Building: ${S.city.items.length}`)}</div>`)}
     ${sec('Garage', cars ? `<div class="thumbs">${cars}</div>` : '<p class="muted">Finish a car and it parks here.</p>')}
     ${sec('Space', stations ? `<div class="thumbs">${stations}</div>` : '<p class="muted">Finish a station and it shows here.</p>')}</div>`;
 }
@@ -290,7 +294,7 @@ function render() {
   else if (view.result) ui.innerHTML = resultHtml();
   else ui.innerHTML = r === 'stats' ? statsHtml() : r === 'collection' ? collectionHtml() : r === 'settings' ? settingsHtml() : homeHtml();
   if (S.active) { paintFocus(); growFrame(false); } else syncStage();
-  if (!stage) { const f = $('#flat'); if (f) f.innerHTML = S.active ? sceneHtml(S.active.world) : view.viewing ? (view.viewing.svg || '') : sceneHtml(view.result ? view.result.world : view.shop ? S.settings.world : S.settings.world); if (S.active) f.dataset.world = S.active.world; }
+  if (!stage) { const f = $('#flat'); if (f) f.innerHTML = S.active ? growingScene(S.active, Math.min(1, (Date.now() - S.active.start) / (S.active.end - S.active.start))) : sceneHtml(view.viewing ? view.viewing.kind : view.result ? view.result.world : S.settings.world); }
 }
 window.addEventListener('hashchange', () => { view.custom = false; render(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !S.active) { stageKey = ''; syncStage(); } if (stage && document.hidden) stage.spin(false); });
@@ -315,8 +319,7 @@ $('#ui').addEventListener('click', e => {
     else if (kind === 'car') { const c = D.cars[k]; opts.garage = { model: c.model, built: 99, colour: ART.PAINTS[c.colour % ART.PAINTS.length], progress: 0 }; name = ART.CARS[c.model % ART.CARS.length].name; }
     else if (kind === 'ship') { const sh = D.ships[k]; opts.space = { ship: true, model: sh.model, built: 99 }; name = SHIP_NAMES[sh.model % SHIP_NAMES.length]; }
     else { const s = D.stations[k]; opts.space = { model: s.model, built: 99, progress: 0 }; name = ART.STATIONS[s.model % ART.STATIONS.length].name; }
-    const pt = { portrait: portrait() }, svg = kind === 'forest' ? CARTOON.forest(items, { ...opts, ...pt }) : kind === 'city' ? CARTOON.city(items, { ...opts, ...pt }) : kind === 'car' ? CARTOON.garage(opts.garage.model, 99, { colour: opts.garage.colour, ...pt }) : kind === 'ship' ? CARTOON.space(opts.space.model, 99, pt) : ART.station(opts.space.model, 99);
-    view.viewing = { kind, name, svg }; stageKey = 'view|' + kind + '|' + k;
+    view.viewing = { kind, name }; stageKey = 'view|' + kind + '|' + k;
     if (stage) { stage.show(kind === 'ship' ? 'space' : kind, items, opts); stage.spin(true); }
     render();
   }
@@ -346,5 +349,3 @@ if (S.active) {
 } else render();
 window.__focus = { get S() { return S; }, reward, level, get stage() { return stage; }, get key() { return stageKey; } };   // lets the tests look inside
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-
-let lastPortrait = portrait(); window.addEventListener('resize', () => { if (portrait() !== lastPortrait) { lastPortrait = portrait(); stageKey = ''; render(); } });   // re-frame the picture when the phone turns
