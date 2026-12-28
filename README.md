@@ -1,6 +1,6 @@
 # Focus
 
-A focus timer that turns focused time into 3D worlds you build: a **forest**, a **city**, cars in a **garage**, and **space stations**. The world fills the screen; drag to turn it and pinch to zoom.
+A focus timer that turns focused time into coins you spend on cartoon worlds: a **forest**, a **city**, a car in your **garage** and a **spaceship**. The world fills the screen, with drifting clouds, swaying trees, traffic, twinkling stars and a day and night sky.
 
 - Pick a world, a length (15, 25, 45, 60, 90 minutes or anything from 5 to 180) and an optional label, then tap **Start focusing**. Your piece grows as the timer runs.
 - **Forest**: each session plants a tree; longer sessions grow bigger species. Stopping early leaves a withered tree. 32 trees make a forest.
@@ -28,3 +28,5 @@ button next to **Start focusing** to open the shop for the world you’ve picked
 
 The worlds also look better: water round the forest island, grass, distant clouds, a garage with walls, shelves and
 lights, and a nebula behind the stars. Everything you’d already built stays, and you start with 50 coins.
+
+The worlds are now drawn as cartoon pictures (cartoon.js) instead of 3D, so `world.js`, `world3d.js`, `three.module.min.js` and `OrbitControls.js` are no longer used and can be deleted from the repository.

@@ -88,11 +88,12 @@ button:disabled { opacity: .45; cursor: default; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .switch span { display: grid; } .switch small { color: var(--muted); font-size: 13px; }
 .switch input { width: 46px; height: 28px; accent-color: var(--accent); flex: none; }
-.flat { display: none; }
-body.flat .flat { display: block; position: fixed; inset: 0; z-index: -1; padding: calc(env(safe-area-inset-top, 0px) + 70px) 12px 0; }
-body.flat .flat svg { width: 100%; height: auto; border-radius: 18px; }
+div.flat { display: none; }   /* only the scene box: the body carries the 'flat' class too */
+body.flat div.flat { display: block; position: fixed; inset: 0; z-index: -1; overflow: hidden; }   /* the cartoon world fills the screen behind everything */
+body.flat div.flat svg { width: 100%; height: 100%; display: block; }
+.cz-pop { transform-box: fill-box; transform-origin: 50% 100%; animation: czpop .7s cubic-bezier(.3, 1.6, .5, 1); } @keyframes czpop { from { transform: scale(.05); } to { transform: scale(1); } }
 body.flat #world { display: none; }
-body.flat { background: linear-gradient(#8EC9F2, #DDF0FB); }
+body.flat { background: #58A8F0; }
 #toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 64px); transform: translate(-50%, -10px); padding: 10px 16px; border-radius: 14px; background: var(--ink); color: var(--accent-ink); font-size: 15px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px); z-index: 20; }
 @media (prefers-color-scheme: dark) { #toast { color: #10141A; } }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -112,6 +113,7 @@ body.flat { background: linear-gradient(#8EC9F2, #DDF0FB); }
 <div id="ui"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="art.js"></script>
+<script src="cartoon.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
