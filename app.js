@@ -94,7 +94,7 @@ async function holdScreen(on) {
 }
 /* ---------- the 3D stage ---------- */
 let stage = null, stageKey = '';
-try { stage = createStage($('#world')); } catch (e) { stage = null; document.body.classList.add('flat'); }
+try { stage = createStage($('#world')); window.__focusStage = stage; /* lets the checks read the camera angle */ } catch (e) { stage = null; document.body.classList.add('flat'); }
 const paintOf = () => ART.PAINTS[S.car.colour % ART.PAINTS.length];
 function stageArgs(world, extra = {}) {
   const per = PART_MIN[world];
